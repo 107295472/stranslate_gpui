@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use windows_sys::Win32::Foundation::LPARAM;
 use windows_sys::Win32::Graphics::Gdi::{
-    EnumFontFamiliesExW, GetDC, ReleaseDC, DEFAULT_CHARSET, LOGFONTW, TEXTMETRICW,
+    DEFAULT_CHARSET, EnumFontFamiliesExW, GetDC, LOGFONTW, ReleaseDC, TEXTMETRICW,
 };
 
 /// 回调：把字体族名塞进 `lparam` 指向的集合，返回 1 表示继续枚举。
@@ -18,11 +18,11 @@ unsafe extern "system" fn collect(
     lparam: LPARAM,
 ) -> i32 {
     if !lf.is_null() {
-        let face = &(*lf).lfFaceName;
+        let face = unsafe { &(*lf).lfFaceName };
         let end = face.iter().position(|&c| c == 0).unwrap_or(face.len());
         let name = String::from_utf16_lossy(&face[..end]);
         if !name.is_empty() && !name.starts_with('@') {
-            let set = &mut *(lparam as *mut BTreeSet<String>);
+            let set = unsafe { &mut *(lparam as *mut BTreeSet<String>) };
             set.insert(name);
         }
     }

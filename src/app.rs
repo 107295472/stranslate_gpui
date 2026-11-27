@@ -4,11 +4,12 @@
 //! 复用过来的 `translate` / `config` / `selection` 模块。
 
 use gpui_kit::component::{
+    ActiveTheme, Disableable, IconName, IndexPath,
     button::{Button, ButtonVariants},
     h_flex,
     input::{Textarea, TextareaState},
     select::{SearchableVec, Select, SelectEvent, SelectState},
-    v_flex, ActiveTheme, Disableable, IconName, IndexPath,
+    v_flex,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -93,26 +94,31 @@ impl TranslateApp {
         });
 
         let mut subs = Vec::new();
-        subs.push(
-            cx.subscribe(&from_select, |this, _, ev: &SelectEvent<SearchableVec<SharedString>>, cx| {
+        subs.push(cx.subscribe(
+            &from_select,
+            |this, _, ev: &SelectEvent<SearchableVec<SharedString>>, cx| {
                 if let SelectEvent::Confirm(Some(name)) = ev {
                     this.on_lang_changed(true, name.clone(), cx);
                 }
-            }),
-        );
-        subs.push(
-            cx.subscribe(&to_select, |this, _, ev: &SelectEvent<SearchableVec<SharedString>>, cx| {
+            },
+        ));
+        subs.push(cx.subscribe(
+            &to_select,
+            |this, _, ev: &SelectEvent<SearchableVec<SharedString>>, cx| {
                 if let SelectEvent::Confirm(Some(name)) = ev {
                     this.on_lang_changed(false, name.clone(), cx);
                 }
-            }),
-        );
+            },
+        ));
 
         // 划词事件流：在后台任务里消费，收到文本就排进 apply_source。
         let rx = selection::events();
         cx.spawn(async move |this, cx| {
             while let Ok(ev) = rx.recv().await {
-                if this.update(cx, |this, cx| this.on_selection_event(ev, cx)).is_err() {
+                if this
+                    .update(cx, |this, cx| this.on_selection_event(ev, cx))
+                    .is_err()
+                {
                     break;
                 }
             }
@@ -148,22 +154,21 @@ impl TranslateApp {
     // ---------------------------------------------------------------- 划词
 
     fn on_selection_event(&mut self, event: SelectionEvent, cx: &mut Context<Self>) {
-        if let SelectionKind::Text = event.kind {
-            if let Some(text) = event.text {
-                if !text.trim().is_empty() {
-                    // 窗口可能已被失焦隐藏；隐藏状态下 GPUI 不重绘，render 里的
-                    // apply_source 永远跑不到，所以这里先用裸 HWND 直接唤出来，
-                    // 让 GPUI 恢复渲染，剩下的（填词 / 置前 / 翻译）交给 render。
-                    if let Some(hwnd) = self.hwnd {
-                        crate::win::window::show(hwnd);
-                    }
-                    // 刚唤出的瞬间可能有一次 WM_ACTIVATE 抖动，别让它马上又被隐藏。
-                    self.autohide_guard_until =
-                        Some(std::time::Instant::now() + std::time::Duration::from_millis(600));
-                    self.apply_source = Some(text);
-                    cx.notify();
-                }
+        if let SelectionKind::Text = event.kind
+            && let Some(text) = event.text
+            && !text.trim().is_empty()
+        {
+            // 窗口可能已被失焦隐藏；隐藏状态下 GPUI 不重绘，render 里的
+            // apply_source 永远跑不到，所以这里先用裸 HWND 直接唤出来，
+            // 让 GPUI 恢复渲染，剩下的（填词 / 置前 / 翻译）交给 render。
+            if let Some(hwnd) = self.hwnd {
+                crate::win::window::show(hwnd);
             }
+            // 刚唤出的瞬间可能有一次 WM_ACTIVATE 抖动，别让它马上又被隐藏。
+            self.autohide_guard_until =
+                Some(std::time::Instant::now() + std::time::Duration::from_millis(600));
+            self.apply_source = Some(text);
+            cx.notify();
         }
     }
 
@@ -222,7 +227,11 @@ impl TranslateApp {
     }
 
     fn on_lang_changed(&mut self, is_from: bool, name: SharedString, cx: &mut Context<Self>) {
-        let Some(id) = self.langs.iter().find(|l| l.name == name.as_ref()).map(|l| l.id.clone())
+        let Some(id) = self
+            .langs
+            .iter()
+            .find(|l| l.name == name.as_ref())
+            .map(|l| l.id.clone())
         else {
             return;
         };
@@ -255,12 +264,14 @@ impl TranslateApp {
         let from_idx = self.langs.iter().position(|l| l.id == cfg.from);
         let to_idx = self.langs.iter().position(|l| l.id == cfg.to);
         if let Some(i) = from_idx {
-            self.from_select
-                .update(cx, |s, cx| s.set_selected_index(Some(IndexPath::new(i)), window, cx));
+            self.from_select.update(cx, |s, cx| {
+                s.set_selected_index(Some(IndexPath::new(i)), window, cx)
+            });
         }
         if let Some(i) = to_idx {
-            self.to_select
-                .update(cx, |s, cx| s.set_selected_index(Some(IndexPath::new(i)), window, cx));
+            self.to_select.update(cx, |s, cx| {
+                s.set_selected_index(Some(IndexPath::new(i)), window, cx)
+            });
         }
         self.translate_current(cx);
     }
@@ -336,7 +347,11 @@ impl TranslateApp {
             .border_color(cx.theme().border)
             .child(
                 Button::new("selection")
-                    .label(if selection_on { "划词：开" } else { "划词：关" })
+                    .label(if selection_on {
+                        "划词：开"
+                    } else {
+                        "划词：关"
+                    })
                     .when(selection_on, |b| b.primary())
                     .when(!selection_on, |b| b.outline())
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_selection(cx))),
@@ -354,7 +369,11 @@ impl TranslateApp {
                     .icon(IconName::Star)
                     .when(pinned, |b| b.primary())
                     .when(!pinned, |b| b.ghost())
-                    .tooltip(if pinned { "取消置顶" } else { "置顶窗口" })
+                    .tooltip(if pinned {
+                        "取消置顶"
+                    } else {
+                        "置顶窗口"
+                    })
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_pin(cx))),
             )
             .child(
@@ -425,24 +444,34 @@ impl TranslateApp {
                     .px_2()
                     .gap_1()
                     .items_center()
-                    .child(div().flex_1().child(Select::new(&self.from_select).id("from").w_full()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .child(Select::new(&self.from_select).id("from").w_full()),
+                    )
                     .child(
                         Button::new("swap")
                             .icon(IconName::Replace)
                             .ghost()
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.swap_languages(window, cx)
-                            })),
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.swap_languages(window, cx)),
+                            ),
                     )
-                    .child(div().flex_1().child(Select::new(&self.to_select).id("to").w_full())),
+                    .child(
+                        div()
+                            .flex_1()
+                            .child(Select::new(&self.to_select).id("to").w_full()),
+                    ),
             )
             // 服务行
             .child(
-                h_flex()
-                    .w_full()
-                    .px_2()
-                    .py_1()
-                    .child(div().flex_1().text_sm().text_color(cx.theme().muted_foreground).child(engine_label)),
+                h_flex().w_full().px_2().py_1().child(
+                    div()
+                        .flex_1()
+                        .text_sm()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(engine_label),
+                ),
             )
             // 译文
             .child(
@@ -507,10 +536,10 @@ impl Render for TranslateApp {
                     return;
                 }
                 // 刚被程序主动唤出时，忽略这次失活抖动。
-                if let Some(until) = this.autohide_guard_until {
-                    if std::time::Instant::now() < until {
-                        return;
-                    }
+                if let Some(until) = this.autohide_guard_until
+                    && std::time::Instant::now() < until
+                {
+                    return;
                 }
                 if let Some(hwnd) = this.hwnd {
                     crate::win::window::hide(hwnd);

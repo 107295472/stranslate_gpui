@@ -1,20 +1,25 @@
 [package]
 name = "stranslate_gpui"
-version = "0.1.0"
-edition = "2021"
+version = "0.1.1"
+edition = "2024"
 
 [dependencies]
-gpui-kit = "0.7"
+gpui-kit = "0.11"
 
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "1"
-reqwest = { version = "0.13", features = ["json", "blocking", "default-tls", "query", "system-proxy"] }
+reqwest = { version = "0.13", features = [
+    "json",
+    "blocking",
+    "default-tls",
+    "query",
+    "system-proxy",
+] }
 hmac = "0.12"
 sha2 = "0.10"
 base64 = "0.22"
-hex = "0.4"
 uuid = { version = "1", features = ["v4"] }
 time = { version = "0.3", features = ["formatting", "macros"] }
 arboard = "3"

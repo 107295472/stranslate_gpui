@@ -7,9 +7,9 @@
 //! 线程回调只做判定和投递，取词（会阻塞几百毫秒）交给上层的工作线程。
 
 use parking_lot::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
-use std::sync::mpsc::{channel, Sender};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
+use std::sync::mpsc::{Sender, channel};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
@@ -17,13 +17,13 @@ use windows_sys::Win32::Foundation::{LPARAM, LRESULT, POINT, WPARAM};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetDoubleClickTime, RegisterHotKey, UnregisterHotKey, MOD_ALT, MOD_NOREPEAT, VK_D,
+    GetDoubleClickTime, MOD_ALT, MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey, VK_D,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, DispatchMessageW, GetCursorInfo, GetCursorPos, GetMessageW, GetSystemMetrics,
-    LoadCursorW, PeekMessageW, PostThreadMessageW, SetWindowsHookExW, TranslateMessage,
-    UnhookWindowsHookEx, CURSORINFO, IDC_IBEAM, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE, SM_CXDOUBLECLK,
-    SM_CXDRAG, SM_CYDOUBLECLK, SM_CYDRAG, WH_MOUSE_LL, WM_HOTKEY, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    CURSORINFO, CallNextHookEx, DispatchMessageW, GetCursorInfo, GetCursorPos, GetMessageW,
+    GetSystemMetrics, IDC_IBEAM, LoadCursorW, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE, PeekMessageW,
+    PostThreadMessageW, SM_CXDOUBLECLK, SM_CXDRAG, SM_CYDOUBLECLK, SM_CYDRAG, SetWindowsHookExW,
+    TranslateMessage, UnhookWindowsHookEx, WH_MOUSE_LL, WM_HOTKEY, WM_LBUTTONDOWN, WM_LBUTTONUP,
     WM_MOUSEMOVE, WM_QUIT,
 };
 // 句柄类型在新版 windows-sys 里是裸指针
@@ -205,13 +205,13 @@ fn run(ready: Sender<Result<(), String>>, auto_mouse: bool) {
 
 unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code < 0 {
-        return CallNextHookEx(null_mut(), code, wparam, lparam);
+        return unsafe { CallNextHookEx(null_mut(), code, wparam, lparam) };
     }
 
-    let data = &*(lparam as *const MSLLHOOKSTRUCT);
+    let data = unsafe { &*(lparam as *const MSLLHOOKSTRUCT) };
     let (x, y) = (data.pt.x, data.pt.y);
     let message = wparam as u32;
-    let is_ibeam = is_ibeam_cursor();
+    let is_ibeam = unsafe { is_ibeam_cursor() };
 
     {
         let mut gesture = gesture_cell().lock();
@@ -235,7 +235,7 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
         }
     }
 
-    CallNextHookEx(null_mut(), code, wparam, lparam)
+    unsafe { CallNextHookEx(null_mut(), code, wparam, lparam) }
 }
 
 fn emit(event: Trigger) {
@@ -245,8 +245,8 @@ fn emit(event: Trigger) {
 }
 
 unsafe fn cursor_position() -> (i32, i32) {
-    let mut point: POINT = std::mem::zeroed();
-    if GetCursorPos(&mut point) == 0 {
+    let mut point: POINT = unsafe { std::mem::zeroed() };
+    if unsafe { GetCursorPos(&mut point) } == 0 {
         (0, 0)
     } else {
         (point.x, point.y)
@@ -255,10 +255,10 @@ unsafe fn cursor_position() -> (i32, i32) {
 
 /// 当前光标是不是 I 型（文本选择光标）——这是"用户正在选文本"的判据。
 unsafe fn is_ibeam_cursor() -> bool {
-    let mut info: CURSORINFO = std::mem::zeroed();
+    let mut info: CURSORINFO = unsafe { std::mem::zeroed() };
     info.cbSize = std::mem::size_of::<CURSORINFO>() as u32;
 
-    if GetCursorInfo(&mut info) == 0 {
+    if unsafe { GetCursorInfo(&mut info) } == 0 {
         return false;
     }
 
@@ -408,7 +408,7 @@ mod tests {
     /// 不会漏给前台窗口。
     unsafe fn synthesize_alt_d() {
         use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-            SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VK_D, VK_MENU,
+            INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_D, VK_MENU,
         };
 
         fn key(vk: u16, key_up: bool) -> INPUT {
@@ -433,10 +433,12 @@ mod tests {
             key(VK_MENU, true),
         ];
 
-        SendInput(
-            inputs.len() as u32,
-            inputs.as_ptr(),
-            std::mem::size_of::<INPUT>() as i32,
-        );
+        unsafe {
+            SendInput(
+                inputs.len() as u32,
+                inputs.as_ptr(),
+                std::mem::size_of::<INPUT>() as i32,
+            )
+        };
     }
 }

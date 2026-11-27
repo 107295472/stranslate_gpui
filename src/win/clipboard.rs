@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use windows_sys::Win32::System::DataExchange::GetClipboardSequenceNumber;
 #[cfg(windows)]
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_C,
+    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_C,
     VK_CONTROL, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RCONTROL, VK_RMENU,
     VK_RSHIFT, VK_RWIN, VK_SHIFT,
 };
@@ -51,19 +51,19 @@ pub fn get_selected_text(timeout_ms: u64) -> Option<String> {
             }
         }
 
-        if let Ok(text) = clipboard.get_text() {
-            if !text.trim().is_empty() {
-                captured = Some(text);
-                break;
-            }
+        if let Ok(text) = clipboard.get_text()
+            && !text.trim().is_empty()
+        {
+            captured = Some(text);
+            break;
         }
     }
 
     // 还原剪贴板。注意：原本为空时这里不做处理，Copied 内容会留在剪贴板里。
-    if let Some(previous) = backup {
-        if captured.as_deref() != Some(previous.as_str()) {
-            let _ = clipboard.set_text(previous);
-        }
+    if let Some(previous) = backup
+        && captured.as_deref() != Some(previous.as_str())
+    {
+        let _ = clipboard.set_text(previous);
     }
 
     captured
